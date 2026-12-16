@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Widget · Escala × Realidade CRAS</title>
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--line:#dde2dc;--ink:#1d2420;--mut:#5d6b62}
+@media (prefers-color-scheme:dark){:root{--bg:#10161a;--card:#18211f;--line:#26332f;--ink:#e8eeea;--mut:#9fb0a6}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:transparent;color:var(--ink)}
+.w{max-width:420px;margin:8px auto;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.hd{display:flex;justify-content:space-between;align-items:center;padding:10px 14px 6px}
+.hd b{font-size:14px}.hd span{font-size:11px;color:var(--mut)}
+.pct{padding:0 14px 10px;display:flex;align-items:baseline;gap:8px}
+.pct strong{font-size:38px;line-height:1}.pct small{font-size:12px;color:var(--mut)}
+.bar{margin:0 14px 10px;height:8px;border-radius:4px;background:var(--line);display:flex;overflow:hidden}
+.bar i{display:block;height:100%}
+.k{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
+.k div{padding:8px 6px;text-align:center;border-right:1px solid var(--line)}
+.k div:last-child{border-right:0}
+.k b{display:block;font-size:20px}.k span{font-size:10px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+.list{border-top:1px solid var(--line);max-height:230px;overflow-y:auto;padding:6px 14px}
+.it{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px}
+.it .d{width:9px;height:9px;border-radius:50%;flex:none}
+.it .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .s{color:var(--mut);font-size:11px}
+.who{padding:0 0 4px 17px;font-size:11px;color:var(--mut);display:flex;flex-direction:column;gap:2px}
+.who div{display:flex;gap:6px;align-items:center}
+.who i{width:6px;height:6px;border-radius:50%;flex:none}
+.who em{font-style:normal;margin-left:auto;white-space:nowrap}
+.ft{display:flex;justify-content:space-between;padding:6px 14px;border-top:1px solid var(--line);font-size:10px;color:var(--mut)}
+.ft a{color:inherit}
+.err{padding:14px;font-size:12px;color:#9a2626}
+</style>
+</head>
+<body>
+<div class="w" id="w"><div class="err" style="color:var(--mut)">Carregando…</div></div>
+<script>
+const URL_BASE='https://vxinqteushefztszmhdb.supabase.co';
+const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4aW5xdGV1c2hlZnp0c3ptaGRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTkwMTgzNjUsImV4cCI6MjA3NDU5NDM2NX0.I9lPwicVkLUmd9e_eRfK_gC0zLgbeRoYVIE2PxtoYDs';
+const PANEL='https://slz-escala-cras.netlify.app';
+const TZ='America/Sao_Paulo', START={M:420,V:780};
+const COR={ok:'#1f8a5b',recep:'#14a0a0',consulta:'#e0a100',ausente:'#c23b3b',aguard:'#999',outro:'#2f6fd0',vago:'#8a6d6d'};
+const TXT={ok:'atualizou',recep:'recepção',consulta:'só consultou',ausente:'sem atividade',aguard:'aguardando',outro:'outro CRAS',vago:'sem servidor'};
+const ACC={FATIMA:'FÁTIMA',BEQUIMAO:'BEQUIMÃO',OLIMPICA:'OLÍMPICA',OPERARIA:'OPERÁRIA',JANAINA:'JANAÍNA',JOAO:'JOÃO',MARACANA:'MARACANÃ',SAO:'SÃO'};
+const pretty=c=>(c||'').split(' ').map(w=>ACC[w]||w).join(' ');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const nomeB=n=>n?n.split(' ').map(w=>['da','de','do','das','dos','e'].includes(w.toLowerCase())?w.toLowerCase():w.charAt(0).toUpperCase()+w.slice(1).toLowerCase()).join(' '):'(turno sem servidor)';
+const turnoT=t=>t==='M'?'manhã':'tarde';
+const hoje=()=>new Date().toLocaleDateString('sv-SE',{timeZone:TZ});
+const lmin=iso=>{const p=new Intl.DateTimeFormat('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(iso));return +p.find(x=>x.type==='hour').value*60+ +p.find(x=>x.type==='minute').value};
+const params=new URLSearchParams(location.search);
+const chave=(()=>{try{return localStorage.getItem('contraprova_chave')||''}catch(e){return ''}})();
+
+function classificar(escala,dia){
+  const agora=dia===hoje()?lmin(new Date().toISOString()):9999;
+  return escala.map(e=>{
+    const p=e.prod,o={...e};
+    if(p){o.c=p.consultas|0;o.a=p.atualizacoes|0;o.n=p.novos|0;o.inc=p.inclusoes|0;o.ini=lmin(p.primeiro_evento);o.local=p.cras_maquina}
+    else o.c=o.a=o.n=o.inc=0;
+    if(e.papel==='vaga')o.st='vago';
+    else if(!p||!(p.total_capturas>0))o.st=agora<START[e.turno]+90?'aguard':'ausente';
+    else if(o.local&&o.local!==e.cras&&o.local!=='SEDE DA SEMCAS')o.st='outro';
+    else if(o.a+o.n+o.inc>0)o.st='ok';
+    else o.st=e.papel==='recepcao'&&o.c>0?'recep':'consulta';
+    o.tarde=!!p&&o.ini>START[e.turno]+120;
+    return o;
+  });
+}
+async function carregar(){
+  const dia=hoje(),w=document.getElementById('w');
+  try{
+    const r=await fetch(URL_BASE+'/rest/v1/rpc/relatorio_contraprova',{method:'POST',
+      headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({p_dia:dia,p_chave:chave})});
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.message||'Erro '+r.status);
+    render(classificar(j.escala,dia),(j.extras||[]).length);
+  }catch(e){w.innerHTML='<div class="err">Não foi possível carregar: '+esc(e.message)+'</div>'}
+}
+function render(rows,extras){
+  const esc_=rows.filter(r=>r.papel!=='vaga');
+  const n=f=>rows.filter(f).length;
+  const ok=n(r=>r.st==='ok'||r.st==='recep'),cons=n(r=>r.st==='consulta'),aus=n(r=>r.st==='ausente'),
+        tarde=n(r=>r.tarde),vago=n(r=>r.st==='vago'),aguard=n(r=>r.st==='aguard'),outro=n(r=>r.st==='outro');
+  const tot=esc_.length||1,pct=Math.round(ok/tot*100);
+  const seg=(v,c)=>'<i style="width:'+v/tot*100+'%;background:'+c+'"></i>';
+  // por CRAS: só os que têm problema
+  const por={};
+  rows.forEach(r=>(por[r.cras]=por[r.cras]||[]).push(r));
+  const prob=Object.entries(por).map(([c,ps])=>{
+    const ruins=ps.filter(p=>['ausente','consulta','vago','outro'].includes(p.st));
+    return {c,ruins};
+  }).filter(x=>x.ruins.length).sort((a,b)=>b.ruins.length-a.ruins.length);
+  const hora=new Date().toLocaleTimeString('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'});
+  document.getElementById('w').innerHTML=
+    '<div class="hd"><b>CRAS · Escala × Realidade</b><span>hoje</span></div>'
+   +'<div class="pct"><strong>'+pct+'%</strong><small>'+ok+' de '+esc_.length+' escalados cumpriram</small></div>'
+   +'<div class="bar">'+seg(ok,COR.ok)+seg(cons,COR.consulta)+seg(aus,COR.ausente)+seg(outro,COR.outro)+seg(aguard,COR.aguard)+'</div>'
+   +'<div class="k"><div><b style="color:'+COR.consulta+'">'+cons+'</b><span>Só consultou</span></div>'
+   +'<div><b style="color:'+COR.ausente+'">'+aus+'</b><span>Sem ativ.</span></div>'
+   +'<div><b style="color:#d9622b">'+tarde+'</b><span>Tarde</span></div>'
+   +'<div><b style="color:'+COR.vago+'">'+vago+'</b><span>Sem serv.</span></div></div>'
+   +'<div class="list">'+(prob.length?prob.map(({c,ruins})=>
+      '<div class="it"><span class="d" style="background:'+COR[ruins[0].st]+'"></span><span class="n">'+esc(pretty(c))+'</span><span class="s">'+ruins.length+(ruins.length>1?' pendências':' pendência')+'</span></div>'
+      +'<div class="who">'+ruins.map(p=>'<div><i style="background:'+COR[p.st]+'"></i><span>'+esc(nomeB(p.nome))+'</span><em>'+turnoT(p.turno)+' · '+esc(p.st==='outro'?'em '+pretty(p.local):TXT[p.st])+(p.tarde?' · tarde':'')+'</em></div>').join('')+'</div>').join('')
+      :'<div class="it"><span class="n">Nenhuma divergência 🎉</span></div>')+'</div>'
+   +'<div class="ft"><span>'+extras+' fora da planilha · atualizado '+hora+'</span><a href="'+PANEL+'" target="_blank" rel="noopener">abrir painel ↗</a></div>';
+}
+carregar();
+setInterval(()=>{if(!document.hidden)carregar()},120000);
+</script>
+</body>
+</html>
