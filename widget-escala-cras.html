@@ -9,7 +9,7 @@
 @media (prefers-color-scheme:dark){:root{--bg:#10161a;--card:#18211f;--line:#26332f;--ink:#e8eeea;--mut:#9fb0a6}}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:transparent;color:var(--ink)}
-.w{max-width:420px;margin:8px auto;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.w{max-width:460px;margin:8px auto;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .hd{display:flex;justify-content:space-between;align-items:center;padding:10px 14px 6px}
 .hd b{font-size:14px}.hd span{font-size:11px;color:var(--mut)}
 .pct{padding:0 14px 10px;display:flex;align-items:baseline;gap:8px}
@@ -20,7 +20,7 @@ body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;backgrou
 .k div{padding:8px 6px;text-align:center;border-right:1px solid var(--line)}
 .k div:last-child{border-right:0}
 .k b{display:block;font-size:20px}.k span{font-size:10px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
-.list{border-top:1px solid var(--line);max-height:230px;overflow-y:auto;padding:6px 14px}
+.list{border-top:1px solid var(--line);max-height:none;overflow-y:auto;padding:6px 14px}
 .it{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px}
 .it .d{width:9px;height:9px;border-radius:50%;flex:none}
 .it .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -28,7 +28,7 @@ body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;backgrou
 .who{padding:0 0 4px 17px;font-size:11px;color:var(--mut);display:flex;flex-direction:column;gap:2px}
 .who div{display:flex;gap:6px;align-items:center}
 .who i{width:6px;height:6px;border-radius:50%;flex:none}
-.who em{font-style:normal;margin-left:auto;white-space:nowrap}
+.who .tn{width:38px;flex:none}.who .op{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}.who em{font-style:normal;margin-left:auto;white-space:nowrap}
 .ft{display:flex;justify-content:space-between;padding:6px 14px;border-top:1px solid var(--line);font-size:10px;color:var(--mut)}
 .ft a{color:inherit}
 .err{padding:14px;font-size:12px;color:#9a2626}
@@ -86,13 +86,13 @@ function render(rows,extras){
         tarde=n(r=>r.tarde),vago=n(r=>r.st==='vago'),aguard=n(r=>r.st==='aguard'),outro=n(r=>r.st==='outro');
   const tot=esc_.length||1,pct=Math.round(ok/tot*100);
   const seg=(v,c)=>'<i style="width:'+v/tot*100+'%;background:'+c+'"></i>';
-  // por CRAS: só os que têm problema
+  // todos os CRAS, com produção por turno
   const por={};
   rows.forEach(r=>(por[r.cras]=por[r.cras]||[]).push(r));
-  const prob=Object.entries(por).map(([c,ps])=>{
-    const ruins=ps.filter(p=>['ausente','consulta','vago','outro'].includes(p.st));
-    return {c,ruins};
-  }).filter(x=>x.ruins.length).sort((a,b)=>b.ruins.length-a.ruins.length);
+  const lista=Object.entries(por).sort((x,y)=>pretty(x[0]).localeCompare(pretty(y[0]),'pt-BR'));
+  const cad=p=>p.a+p.n+p.inc;
+  const linha=p=>'<div><i style="background:'+COR[p.st]+'"></i><span class="tn">'+(p.turno==='M'?'Manhã':'Tarde')+'</span><span class="op">'+esc(nomeB(p.nome))+'</span><em>'
+    +(p.st==='vago'||p.st==='aguard'||p.st==='ausente'?esc(TXT[p.st]):(p.st==='outro'?'em '+esc(pretty(p.local))+' · ':'')+p.c+' cons · '+cad(p)+' cad')+'</em></div>';
   const hora=new Date().toLocaleTimeString('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'});
   document.getElementById('w').innerHTML=
     '<div class="hd"><b>CRAS · Escala × Realidade</b><span>hoje</span></div>'
@@ -102,10 +102,12 @@ function render(rows,extras){
    +'<div><b style="color:'+COR.ausente+'">'+aus+'</b><span>Sem ativ.</span></div>'
    +'<div><b style="color:#d9622b">'+tarde+'</b><span>Tarde</span></div>'
    +'<div><b style="color:'+COR.vago+'">'+vago+'</b><span>Sem serv.</span></div></div>'
-   +'<div class="list">'+(prob.length?prob.map(({c,ruins})=>
-      '<div class="it"><span class="d" style="background:'+COR[ruins[0].st]+'"></span><span class="n">'+esc(pretty(c))+'</span><span class="s">'+ruins.length+(ruins.length>1?' pendências':' pendência')+'</span></div>'
-      +'<div class="who">'+ruins.map(p=>'<div><i style="background:'+COR[p.st]+'"></i><span>'+esc(nomeB(p.nome))+'</span><em>'+turnoT(p.turno)+' · '+esc(p.st==='outro'?'em '+pretty(p.local):TXT[p.st])+(p.tarde?' · tarde':'')+'</em></div>').join('')+'</div>').join('')
-      :'<div class="it"><span class="n">Nenhuma divergência 🎉</span></div>')+'</div>'
+   +'<div class="list">'+lista.map(([c,ps])=>{
+      ps.sort((x,y)=>x.turno<y.turno?-1:x.turno>y.turno?1:0);
+      const tc=ps.reduce((t,p)=>t+p.c,0),tk=ps.reduce((t,p)=>t+cad(p),0);
+      return '<div class="it"><span class="n"><b>'+esc(pretty(c))+'</b></span><span class="s">'+tc+' cons · '+tk+' cad</span></div>'
+        +'<div class="who">'+ps.map(linha).join('')+'</div>';
+    }).join('')+'</div>'
    +'<div class="ft"><span>'+extras+' fora da planilha · atualizado '+hora+'</span><a href="'+PANEL+'" target="_blank" rel="noopener">abrir painel ↗</a></div>';
 }
 carregar();
